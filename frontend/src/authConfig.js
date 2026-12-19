@@ -7,7 +7,7 @@ export const cognitoAuthConfig = {
   authority:
     "https://cognito-idp.ap-south-1.amazonaws.com/ap-south-1_ZzrqCaIRM",
   client_id: cognitoClientId,
-  redirect_uri: "http://localhost:5173",
+  redirect_uri: window.location.origin,
   response_type: "code",
   scope: "openid email",
   onSigninCallback: () => {
