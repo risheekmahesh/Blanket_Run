@@ -97,7 +97,7 @@ export default function CollectionCentreMap({ centres, location }) {
                 {centre.OpeningHours && (
                   <span>Hours: {centre.OpeningHours}</span>
                 )}
-                <span>Demonstration inventory</span>
+                <span>Registered centre inventory</span>
                 <a
                   href={`https://www.google.com/maps/dir/?api=1&destination=${centre.latitude},${centre.longitude}`}
                   target="_blank"

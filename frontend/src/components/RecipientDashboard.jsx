@@ -18,6 +18,11 @@ export default function RecipientDashboard({ accessToken, profile }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [clientRequestId, setClientRequestId] = useState(() =>
+    globalThis.crypto?.randomUUID
+      ? globalThis.crypto.randomUUID()
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+  );
 
   useEffect(() => {
     if (!accessToken) {
@@ -56,6 +61,13 @@ export default function RecipientDashboard({ accessToken, profile }) {
       setError("Contact information and location are required.");
       return;
     }
+    const contact = form.contact.trim();
+    const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contact);
+    const validPhone = /^\+?[0-9][0-9\s().-]{7,19}$/.test(contact);
+    if (!validEmail && !validPhone) {
+      setError("Enter a valid phone number or email address.");
+      return;
+    }
 
     const blanketsRequired = Number(form.blanketsRequired);
     const jacketsRequired =
@@ -68,6 +80,8 @@ export default function RecipientDashboard({ accessToken, profile }) {
       blanketsRequired < 0 ||
       !Number.isInteger(jacketsRequired) ||
       jacketsRequired < 0 ||
+      blanketsRequired > 1000 ||
+      jacketsRequired > 1000 ||
       blanketsRequired + jacketsRequired < 1
     ) {
       setError(
@@ -79,6 +93,7 @@ export default function RecipientDashboard({ accessToken, profile }) {
     setSubmitting(true);
     try {
       const created = await createAssistanceRequest(accessToken, {
+        clientRequestId,
         name: form.name.trim(),
         contact: form.contact.trim(),
         location: form.location.trim(),
@@ -95,6 +110,11 @@ export default function RecipientDashboard({ accessToken, profile }) {
         jacketsRequired: "",
         additionalInformation: "",
       });
+      setClientRequestId(
+        globalThis.crypto?.randomUUID
+          ? globalThis.crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      );
       setMessage("Your assistance request was submitted.");
     } catch (submitError) {
       setError(submitError.message);

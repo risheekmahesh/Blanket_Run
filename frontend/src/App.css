@@ -351,7 +351,7 @@
 }
 
 .centre-summary-grid,
-.centre-admin-grid {
+.centre-management-grid {
   display: grid;
   gap: 20px;
 }
@@ -366,7 +366,7 @@
   line-height: 1.2;
 }
 
-.centre-admin-grid {
+.centre-management-grid {
   grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
 }
 
@@ -450,13 +450,6 @@
   display: grid;
   grid-template-columns: 150px minmax(180px, 240px);
   gap: 12px;
-}
-
-.role-select {
-  max-width: 210px;
-  padding: 9px 28px 9px 11px;
-  border-radius: 8px;
-  font-size: 12px;
 }
 
 .centre-top,
@@ -884,11 +877,6 @@ textarea:focus {
     gap: 6px;
   }
 
-  .role-select {
-    max-width: 125px;
-    padding-right: 20px;
-  }
-
   .location-panel,
   .centre-management-panel {
     padding: 20px;
@@ -912,7 +900,7 @@ textarea:focus {
   }
 
   .centre-summary-grid,
-  .centre-admin-grid {
+  .centre-management-grid {
     grid-template-columns: 1fr;
   }
 

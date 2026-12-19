@@ -17,16 +17,6 @@ If you are developing a production application, we recommend using TypeScript wi
 
 ## Collection centre data
 
-The recipient dashboard reads real centre records from
+The recipient dashboard reads verified centre records from
 `${VITE_API_BASE_URL}/collection-centres`. Set `VITE_API_BASE_URL` to the
-backend origin in the frontend environment. The endpoint must return a JSON
-array with `id`, `name`, `address`, `latitude`, `longitude`, `blanketQuantity`,
-and `jacketQuantity` for each centre. Invalid or duplicate records are treated
-as service errors rather than displayed.
-
-When `VITE_API_BASE_URL` is unset, the frontend makes no request and displays an
-empty state; it does not substitute sample centre data. The current centre
-service is read-only. Centre management and cross-user delivery-claim
-concurrency require authenticated backend write endpoints and conditional
-writes. The dashboard role selector is a frontend view selector, not an
-authorization boundary.
+backend origin in the frontend environment.

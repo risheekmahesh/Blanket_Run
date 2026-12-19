@@ -113,6 +113,19 @@ export function updateCollectionCentreInventory(
   );
 }
 
+export function createCollectionCentreApplication(
+  accessToken,
+  application,
+  options = {}
+) {
+  return apiRequest("/collection-centres/applications", {
+    accessToken,
+    method: "POST",
+    body: application,
+    ...options,
+  });
+}
+
 export function createAssistanceRequest(accessToken, request, options = {}) {
   return apiRequest("/assistance-requests", {
     accessToken,

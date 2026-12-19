@@ -40,6 +40,8 @@ export default function CollectionCentreDashboard({
   });
   const [blanketQuantity, setBlanketQuantity] = useState("");
   const [jacketQuantity, setJacketQuantity] = useState("");
+  const [blanketOperation, setBlanketOperation] = useState("increase");
+  const [jacketOperation, setJacketOperation] = useState("increase");
 
   useEffect(() => {
     if (!accessToken) {
@@ -98,19 +100,24 @@ export default function CollectionCentreDashboard({
     }
   }
 
-  async function saveInventory(event) {
+  async function saveInventory(event, itemType) {
     event.preventDefault();
-
-    if (
-      blanketQuantity.trim() === "" ||
-      jacketQuantity.trim() === "" ||
-      !Number.isInteger(Number(blanketQuantity)) ||
-      !Number.isInteger(Number(jacketQuantity)) ||
-      Number(blanketQuantity) < 0 ||
-      Number(jacketQuantity) < 0
-    ) {
-      setError("Both quantities must be non-negative integers.");
+    const quantity =
+      itemType === "blanket"
+        ? Number(blanketQuantity)
+        : Number(jacketQuantity);
+    const operation =
+      itemType === "blanket" ? blanketOperation : jacketOperation;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100000) {
+      setError("Quantity must be a positive integer no greater than 100000.");
       setMessage("");
+      return;
+    }
+    if (
+      !window.confirm(
+        `${operation === "increase" ? "Increase" : "Decrease"} ${itemType} inventory by ${quantity}?`
+      )
+    ) {
       return;
     }
 
@@ -123,8 +130,10 @@ export default function CollectionCentreDashboard({
         accessToken,
         centre.id,
         {
-          blanketQuantity: Number(blanketQuantity),
-          jacketQuantity: Number(jacketQuantity),
+          itemType,
+          operation,
+          quantity,
+          reason: `${operation} ${itemType} inventory`,
         }
       );
       setCentre(updated);
@@ -159,16 +168,6 @@ export default function CollectionCentreDashboard({
     );
   }
 
-  const parsedBlankets = Number(blanketQuantity);
-  const parsedJackets = Number(jacketQuantity);
-  const previewStatus =
-    Number.isInteger(parsedBlankets) &&
-    parsedBlankets >= 0 &&
-    Number.isInteger(parsedJackets) &&
-    parsedJackets >= 0
-      ? deriveStatus(parsedBlankets, parsedJackets)
-      : "Invalid quantity";
-
   return (
     <section className="centre-management-panel">
       <div className="centre-management-heading">
@@ -184,7 +183,7 @@ export default function CollectionCentreDashboard({
               : centre.verificationStatus}
           </span>
           <span className="status sample">
-            Demonstration inventory
+            Registered centre inventory
           </span>
         </div>
       </div>
@@ -212,7 +211,7 @@ export default function CollectionCentreDashboard({
         </div>
       </div>
 
-      <div className="centre-admin-grid">
+      <div className="centre-management-grid">
         <form className="profile-form" onSubmit={saveProfile}>
           <h3>Centre profile</h3>
           <label>
@@ -272,9 +271,12 @@ export default function CollectionCentreDashboard({
           </button>
         </form>
 
-        <form className="inventory-form" onSubmit={saveInventory}>
+        <div className="inventory-form">
           <h3>Inventory management</h3>
-          <div className="inventory-card">
+          <form
+            className="inventory-card"
+            onSubmit={(event) => saveInventory(event, "blanket")}
+          >
             <span>Blankets</span>
             <strong>{centre.blanketQuantity}</strong>
             <p>
@@ -287,14 +289,31 @@ export default function CollectionCentreDashboard({
               Available quantity
               <input
                 type="number"
-                min="0"
+                min="1"
+                max="100000"
                 step="1"
                 value={blanketQuantity}
                 onChange={(event) => setBlanketQuantity(event.target.value)}
               />
             </label>
-          </div>
-          <div className="inventory-card">
+            <label>
+              Action
+              <select
+                value={blanketOperation}
+                onChange={(event) => setBlanketOperation(event.target.value)}
+              >
+                <option value="increase">Increase quantity</option>
+                <option value="decrease">Decrease quantity</option>
+              </select>
+            </label>
+            <button className="primary-btn" type="submit" disabled={savingInventory}>
+              Apply blanket change
+            </button>
+          </form>
+          <form
+            className="inventory-card"
+            onSubmit={(event) => saveInventory(event, "jacket")}
+          >
             <span>Jackets</span>
             <strong>{centre.jacketQuantity}</strong>
             <p>
@@ -307,24 +326,28 @@ export default function CollectionCentreDashboard({
               Available quantity
               <input
                 type="number"
-                min="0"
+                min="1"
+                max="100000"
                 step="1"
                 value={jacketQuantity}
                 onChange={(event) => setJacketQuantity(event.target.value)}
               />
             </label>
-          </div>
-          <div className="inventory-status-preview">
-            Status preview: <strong>{previewStatus}</strong>
-          </div>
-          <button
-            className="primary-btn"
-            type="submit"
-            disabled={savingInventory}
-          >
-            {savingInventory ? "Saving..." : "Save inventory"}
-          </button>
-        </form>
+            <label>
+              Action
+              <select
+                value={jacketOperation}
+                onChange={(event) => setJacketOperation(event.target.value)}
+              >
+                <option value="increase">Increase quantity</option>
+                <option value="decrease">Decrease quantity</option>
+              </select>
+            </label>
+            <button className="primary-btn" type="submit" disabled={savingInventory}>
+              Apply jacket change
+            </button>
+          </form>
+        </div>
       </div>
     </section>
   );

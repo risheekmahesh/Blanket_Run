@@ -17,14 +17,21 @@ The Lambda source is in `index.mjs`. The deployment archive is
    - `CollectionCentres`
    - `AssistanceRequests`
    - `UserProfiles`
+   - `InventoryTransactions`
 
-## Cognito role configuration
+## User profile roles
 
-Role authorization is read from Cognito access-token claims:
+The verified Cognito `sub` is the `UserProfiles.userId` key. The `role`
+attribute stores the active role, and the optional `roles` list stores the
+account's authorized roles. Legacy profiles with only `role` are upgraded
+when read: Recipient and Volunteer profiles receive both switchable roles;
+Collection Centre profiles retain only their existing centre role. Collection
+Centre is added to an account only through administrator approval.
 
-- Cognito group `Volunteer`, or `custom:role=Volunteer`
-- Cognito group `Collection Centre`, or `custom:role=Collection Centre`
-- Cognito group `Recipient`, or `custom:role=Recipient`
+The backend validates role changes against `UserProfiles.roles`; it does not
+trust role values supplied by the frontend or Recipient/Volunteer Cognito
+group claims. Admin authorization remains restricted to the verified Cognito
+Admin group.
 
 For a collection-centre account, set `custom:centreId` to the matching DynamoDB
 `centreId`, such as `CENTRE001`. This can alternatively be stored as
@@ -46,3 +53,9 @@ implemented in Lambda; do not enable an unrestricted public write route.
 - `GET /assistance-requests`
 - `POST /assistance-requests/{requestId}/claim`
 - `PATCH /assistance-requests/{requestId}/completion`
+- `POST /collection-centres/applications`
+- `PATCH /collection-centres/{centreId}/verification`
+
+Inventory adjustments use `TransactWrite` to update the centre and append an
+`InventoryTransactions` audit record atomically. Inventory updates require
+`itemType`, `operation`, `quantity`, and an optional `reason`.

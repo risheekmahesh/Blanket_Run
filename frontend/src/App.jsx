@@ -7,7 +7,15 @@ import CollectionCentreMap from "./components/CollectionCentreMap.jsx";
 import LocationPicker from "./components/LocationPicker.jsx";
 import RecipientDashboard from "./components/RecipientDashboard.jsx";
 import VolunteerDashboard from "./components/VolunteerDashboard.jsx";
-import { getUserProfile, saveUserProfileRole } from "./services/api.js";
+import {
+  cognitoClientId,
+  cognitoHostedUiLogoutEndpoint,
+} from "./authConfig.js";
+import {
+  createCollectionCentreApplication,
+  getUserProfile,
+  saveUserProfileRole,
+} from "./services/api.js";
 import { getCollectionCentres } from "./services/collectionCentres.js";
 import { sortCentresByDistance } from "./utils/geo.js";
 
@@ -30,8 +38,8 @@ function App() {
     subject: null,
   });
   const [profileReloadKey, setProfileReloadKey] = useState(0);
-  const [roleSaving, setRoleSaving] = useState(false);
-  const [roleSaveError, setRoleSaveError] = useState("");
+  const [roleEnrollmentPending, setRoleEnrollmentPending] = useState(false);
+  const [roleEnrollmentMessage, setRoleEnrollmentMessage] = useState("");
 
   useEffect(() => {
     if (!auth.isAuthenticated || !accessToken || !profileSubject) {
@@ -127,9 +135,9 @@ function App() {
     setProfileReloadKey((key) => key + 1);
   }
 
-  async function handleRoleSelection(selectedRole) {
-    setRoleSaving(true);
-    setRoleSaveError("");
+  async function handleInitialRoleSelection(selectedRole) {
+    setRoleEnrollmentPending(true);
+    setRoleEnrollmentMessage("");
 
     try {
       const savedProfile = await saveUserProfileRole(
@@ -143,9 +151,40 @@ function App() {
         subject: auth.user.profile.sub,
       });
     } catch (error) {
-      setRoleSaveError(error.message);
+      setRoleEnrollmentMessage(error.message);
     } finally {
-      setRoleSaving(false);
+      setRoleEnrollmentPending(false);
+    }
+  }
+
+  async function handleCollectionCentreApplication() {
+    const name = window.prompt("Collection centre name:");
+    if (!name?.trim()) return;
+    const address = window.prompt("Full collection centre address:");
+    if (!address?.trim()) return;
+    const phone = window.prompt("Contact phone (optional):") || "";
+    const email = window.prompt("Contact email (optional):") || "";
+
+    setRoleEnrollmentPending(true);
+    setRoleEnrollmentMessage("");
+    try {
+      if (!userProfile.role) {
+        await saveUserProfileRole(auth.user.access_token, "recipient");
+      }
+      await createCollectionCentreApplication(auth.user.access_token, {
+        name,
+        address,
+        phone,
+        email,
+        OpeningHours: "",
+      });
+      setRoleEnrollmentMessage(
+        "Your centre application is pending administrator approval."
+      );
+    } catch (error) {
+      setRoleEnrollmentMessage(error.message);
+    } finally {
+      setRoleEnrollmentPending(false);
     }
   }
 
@@ -154,9 +193,12 @@ function App() {
   }
 
   async function handleLogout() {
-    await auth.signoutRedirect({
-      post_logout_redirect_uri: window.location.origin,
-    });
+    await auth.removeUser();
+
+    const logoutUrl = new URL(cognitoHostedUiLogoutEndpoint);
+    logoutUrl.searchParams.set("client_id", cognitoClientId);
+    logoutUrl.searchParams.set("logout_uri", window.location.origin);
+    window.location.assign(logoutUrl.toString());
   }
 
 
@@ -264,17 +306,17 @@ function App() {
             Choose the role that best describes how you’ll use Blanket Run.
             You’ll only need to do this once.
           </p>
-          {roleSaveError && (
+          {roleEnrollmentMessage && (
             <p className="location-error" role="alert">
-              {roleSaveError}
+              {roleEnrollmentMessage}
             </p>
           )}
           <div className="role-options">
             <button
               className="role-option-btn"
               type="button"
-              disabled={roleSaving}
-              onClick={() => handleRoleSelection("recipient")}
+              disabled={roleEnrollmentPending}
+              onClick={() => handleInitialRoleSelection("recipient")}
             >
               <strong>Recipient</strong>
               <span>Find support and request essential items.</span>
@@ -282,8 +324,8 @@ function App() {
             <button
               className="role-option-btn"
               type="button"
-              disabled={roleSaving}
-              onClick={() => handleRoleSelection("volunteer")}
+              disabled={roleEnrollmentPending}
+              onClick={() => handleInitialRoleSelection("volunteer")}
             >
               <strong>Volunteer</strong>
               <span>Help deliver blankets and jackets to people in need.</span>
@@ -291,17 +333,17 @@ function App() {
             <button
               className="role-option-btn"
               type="button"
-              disabled={roleSaving}
-              onClick={() => handleRoleSelection("collection-centre")}
+              disabled={roleEnrollmentPending}
+              onClick={handleCollectionCentreApplication}
             >
               <strong>Collection Centre</strong>
               <span>
-                Manage an already registered centre. Selecting this does not
-                verify or link a centre.
+                Request verification for a collection centre. Administrator
+                approval is required.
               </span>
             </button>
           </div>
-          {roleSaving && (
+          {roleEnrollmentPending && (
             <p className="location-status" role="status">
               Saving your role...
             </p>
@@ -457,7 +499,7 @@ function App() {
                       <p className="muted">Hours: {centre.OpeningHours}</p>
                     )}
                     <span className="status sample">
-                      Demonstration inventory
+                      Registered centre inventory
                     </span>
 
                     <div className="stock-info">
