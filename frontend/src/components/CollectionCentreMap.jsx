@@ -92,6 +92,19 @@ export default function CollectionCentreMap({ centres, location }) {
                 <span>{centre.address}</span>
                 <span>{centre.blanketQuantity} blankets available</span>
                 <span>{centre.jacketQuantity} jackets available</span>
+                {centre.phone && <span>Phone: {centre.phone}</span>}
+                {centre.email && <span>Email: {centre.email}</span>}
+                {centre.OpeningHours && (
+                  <span>Hours: {centre.OpeningHours}</span>
+                )}
+                <span>Demonstration inventory</span>
+                <a
+                  href={`https://www.google.com/maps/dir/?api=1&destination=${centre.latitude},${centre.longitude}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Get directions
+                </a>
               </div>
             </Popup>
           </Marker>

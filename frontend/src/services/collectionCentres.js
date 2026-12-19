@@ -36,6 +36,26 @@ function validateCentre(centre, index) {
     longitude: centre.longitude,
     blanketQuantity: centre.blanketQuantity,
     jacketQuantity: centre.jacketQuantity,
+    phone: typeof centre.phone === "string" ? centre.phone : "",
+    email: typeof centre.email === "string" ? centre.email : "",
+    OpeningHours:
+      typeof centre.OpeningHours === "string" ? centre.OpeningHours : "",
+    inventoryStatus:
+      typeof centre.inventoryStatus === "string"
+        ? centre.inventoryStatus
+        : "unknown",
+    verificationStatus:
+      typeof centre.verificationStatus === "string"
+        ? centre.verificationStatus
+        : "unknown",
+    inventoryUpdatedAt:
+      typeof centre.inventoryUpdatedAt === "string"
+        ? centre.inventoryUpdatedAt
+        : "",
+    inventoryIsDemonstration:
+      centre.inventoryIsDemonstration === true ||
+      centre.verificationStatus === "demo" ||
+      centre.inventoryStatus === "sample",
   };
 }
 

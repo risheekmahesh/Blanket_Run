@@ -12,6 +12,7 @@
   "type": "module",
   "dependencies": {
     "@aws-sdk/client-dynamodb": "^3.1193.0",
-    "@aws-sdk/lib-dynamodb": "^3.1193.0"
+    "@aws-sdk/lib-dynamodb": "^3.1193.0",
+    "jose": "^6.3.1"
   }
 }

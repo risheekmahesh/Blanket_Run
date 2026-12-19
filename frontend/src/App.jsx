@@ -5,44 +5,17 @@ import "./App.css";
 import CollectionCentreDashboard from "./components/CollectionCentreDashboard.jsx";
 import CollectionCentreMap from "./components/CollectionCentreMap.jsx";
 import LocationPicker from "./components/LocationPicker.jsx";
+import RecipientDashboard from "./components/RecipientDashboard.jsx";
+import VolunteerDashboard from "./components/VolunteerDashboard.jsx";
+import { getUserProfile, saveUserProfileRole } from "./services/api.js";
 import { getCollectionCentres } from "./services/collectionCentres.js";
 import { sortCentresByDistance } from "./utils/geo.js";
 
-const initialRequests = [
-  {
-    id: 101,
-    person: "Family of four",
-    location: "Madhapur, Hyderabad",
-    need: "3 blankets and 2 jackets",
-    bundles: 1,
-    status: "Available",
-    volunteer: null,
-  },
-  {
-    id: 102,
-    person: "Elderly person",
-    location: "Gachibowli, Hyderabad",
-    need: "2 blankets",
-    bundles: 1,
-    status: "Available",
-    volunteer: null,
-  },
-  {
-    id: 103,
-    person: "Family of three",
-    location: "Kondapur, Hyderabad",
-    need: "2 blankets and 3 jackets",
-    bundles: 1,
-    status: "Available",
-    volunteer: null,
-  },
-];
-
 function App() {
   const auth = useAuth();
+  const accessToken = auth.user?.access_token;
+  const profileSubject = auth.user?.profile?.sub;
 
-  const [role, setRole] = useState("recipient");
-  const [requests, setRequests] = useState(initialRequests);
   const [location, setLocation] = useState(null);
   const [centreReloadKey, setCentreReloadKey] = useState(0);
   const [centreData, setCentreData] = useState({
@@ -50,12 +23,45 @@ function App() {
     centres: [],
     error: "",
   });
-
-  const [newRequest, setNewRequest] = useState({
-    person: "",
-    location: "",
-    need: "",
+  const [userProfile, setUserProfile] = useState({
+    status: "loading",
+    role: null,
+    error: "",
+    subject: null,
   });
+  const [profileReloadKey, setProfileReloadKey] = useState(0);
+  const [roleSaving, setRoleSaving] = useState(false);
+  const [roleSaveError, setRoleSaveError] = useState("");
+
+  useEffect(() => {
+    if (!auth.isAuthenticated || !accessToken || !profileSubject) {
+      return undefined;
+    }
+
+    const controller = new AbortController();
+    getUserProfile(accessToken, { signal: controller.signal })
+      .then(({ role: savedRole }) => {
+        setUserProfile({
+          status: "ready",
+          role: savedRole,
+          error: "",
+          subject: profileSubject,
+        });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) {
+          return;
+        }
+        setUserProfile({
+          status: "error",
+          role: null,
+          error: error.message,
+          subject: profileSubject,
+        });
+      });
+
+    return () => controller.abort();
+  }, [accessToken, auth.isAuthenticated, profileReloadKey, profileSubject]);
 
   useEffect(() => {
     if (!auth.isAuthenticated) {
@@ -92,6 +98,8 @@ function App() {
     [centreData.centres, location]
   );
 
+  const role = userProfile.role || "unknown";
+
   const user = auth.user
     ? {
         id: auth.user.profile.sub,
@@ -109,7 +117,39 @@ function App() {
       setCentreReloadKey((key) => key + 1);
   }
 
-    async function handleLogin() {
+  function retryProfileLoad() {
+    setUserProfile({
+      status: "loading",
+      role: null,
+      error: "",
+      subject: auth.user.profile.sub,
+    });
+    setProfileReloadKey((key) => key + 1);
+  }
+
+  async function handleRoleSelection(selectedRole) {
+    setRoleSaving(true);
+    setRoleSaveError("");
+
+    try {
+      const savedProfile = await saveUserProfileRole(
+        auth.user.access_token,
+        selectedRole
+      );
+      setUserProfile({
+        status: "ready",
+        role: savedProfile.role,
+        error: "",
+        subject: auth.user.profile.sub,
+      });
+    } catch (error) {
+      setRoleSaveError(error.message);
+    } finally {
+      setRoleSaving(false);
+    }
+  }
+
+  async function handleLogin() {
     await auth.signinRedirect();
   }
 
@@ -119,68 +159,6 @@ function App() {
     });
   }
 
-  function submitRequest(e) {
-    e.preventDefault();
-
-    if (
-      !newRequest.person.trim() ||
-      !newRequest.location.trim() ||
-      !newRequest.need.trim()
-    ) {
-      alert("Please fill in all the fields.");
-      return;
-    }
-
-    const request = {
-      id: Date.now(),
-      person: newRequest.person,
-      location: newRequest.location,
-      need: newRequest.need,
-      bundles: 1,
-      status: "Available",
-      volunteer: null,
-    };
-
-    setRequests((previous) => [...previous, request]);
-
-    setNewRequest({
-      person: "",
-      location: "",
-      need: "",
-    });
-
-    alert("Your request has been submitted!");
-  }
-
-  function claimBundle(requestId) {
-    setRequests((previous) =>
-      previous.map((request) =>
-        request.id === requestId &&
-        request.status === "Available"
-          ? {
-              ...request,
-              status: "Claimed",
-              volunteer: user.name,
-              volunteerId: user.id,
-            }
-          : request
-      )
-    );
-  }
-
-  function completeDelivery(requestId) {
-    setRequests((previous) =>
-      previous.map((request) =>
-        request.id === requestId &&
-        request.volunteerId === user.id
-          ? {
-              ...request,
-              status: "Delivered",
-            }
-          : request
-      )
-    );
-  }
 
   if (auth.isLoading) {
     return <h2>Loading authentication...</h2>;
@@ -221,6 +199,125 @@ function App() {
     );
   }
 
+  if (
+    userProfile.status === "loading" ||
+    userProfile.subject !== auth.user?.profile?.sub
+  ) {
+    return (
+      <div className="login-page">
+        <section className="login-card role-selection-card" role="status">
+          <div className="brand-logo">
+            <span className="brand-icon">B</span>
+            <span>Blanket Run</span>
+          </div>
+          <h1>Checking your account</h1>
+          <p className="muted">
+            We’re loading your saved role before opening your dashboard.
+          </p>
+        </section>
+      </div>
+    );
+  }
+
+  if (userProfile.status === "error") {
+    return (
+      <div className="login-page">
+        <section className="login-card role-selection-card">
+          <div className="brand-logo">
+            <span className="brand-icon">B</span>
+            <span>Blanket Run</span>
+          </div>
+          <h1>We couldn’t load your profile</h1>
+          <p className="location-error" role="alert">
+            {userProfile.error}
+          </p>
+          <button
+            className="primary-btn"
+            type="button"
+            onClick={retryProfileLoad}
+          >
+            Try again
+          </button>
+          <button
+            className="logout-btn role-logout-btn"
+            type="button"
+            onClick={handleLogout}
+          >
+            Log out
+          </button>
+        </section>
+      </div>
+    );
+  }
+
+  if (!userProfile.role) {
+    return (
+      <div className="login-page">
+        <section className="login-card role-selection-card">
+          <div className="brand-logo">
+            <span className="brand-icon">B</span>
+            <span>Blanket Run</span>
+          </div>
+          <p className="login-subtitle">A little warmth goes a long way.</p>
+          <h1>How would you like to help?</h1>
+          <p className="muted">
+            Choose the role that best describes how you’ll use Blanket Run.
+            You’ll only need to do this once.
+          </p>
+          {roleSaveError && (
+            <p className="location-error" role="alert">
+              {roleSaveError}
+            </p>
+          )}
+          <div className="role-options">
+            <button
+              className="role-option-btn"
+              type="button"
+              disabled={roleSaving}
+              onClick={() => handleRoleSelection("recipient")}
+            >
+              <strong>Recipient</strong>
+              <span>Find support and request essential items.</span>
+            </button>
+            <button
+              className="role-option-btn"
+              type="button"
+              disabled={roleSaving}
+              onClick={() => handleRoleSelection("volunteer")}
+            >
+              <strong>Volunteer</strong>
+              <span>Help deliver blankets and jackets to people in need.</span>
+            </button>
+            <button
+              className="role-option-btn"
+              type="button"
+              disabled={roleSaving}
+              onClick={() => handleRoleSelection("collection-centre")}
+            >
+              <strong>Collection Centre</strong>
+              <span>
+                Manage an already registered centre. Selecting this does not
+                verify or link a centre.
+              </span>
+            </button>
+          </div>
+          {roleSaving && (
+            <p className="location-status" role="status">
+              Saving your role...
+            </p>
+          )}
+          <button
+            className="logout-btn role-logout-btn"
+            type="button"
+            onClick={handleLogout}
+          >
+            Log out
+          </button>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="app-container">
       <header className="navbar">
@@ -232,22 +329,16 @@ function App() {
         <div className="nav-user">
           <div>
             <strong>{user.name}</strong>
-            <label className="role-label" htmlFor="dashboard-role">
-              Dashboard
-            </label>
+            <span className="role-label">
+              {user.role === "collection-centre"
+                ? "Collection Centre"
+                : user.role === "volunteer"
+                  ? "Volunteer"
+                  : user.role === "recipient"
+                    ? "Recipient"
+                    : "Role not configured"}
+            </span>
           </div>
-
-          <select
-            id="dashboard-role"
-            className="role-select"
-            value={role}
-            onChange={(event) => setRole(event.target.value)}
-            aria-label="Select dashboard role"
-          >
-            <option value="recipient">Recipient / Person in Need</option>
-            <option value="volunteer">Volunteer</option>
-            <option value="collection-centre">Collection Centre</option>
-          </select>
 
           <button className="logout-btn" onClick={handleLogout}>
             Log out
@@ -264,7 +355,9 @@ function App() {
               ? `Hello, ${user.name}!`
               : user.role === "collection-centre"
                 ? "Collection Centre Dashboard"
-              : `Welcome, ${user.name}!`}
+              : user.role === "recipient"
+                ? `Welcome, ${user.name}!`
+                : "Account role required"}
           </h1>
 
           <p>
@@ -272,7 +365,9 @@ function App() {
               ? "Find people who need help, claim a delivery and make a difference."
               : user.role === "collection-centre"
                 ? "Manage your centre profile and available blanket and jacket inventory."
-                : "Find nearby collection centres and get the warmth you need."}
+                : user.role === "recipient"
+                  ? "Find nearby collection centres and get the warmth you need."
+                  : "Your account needs a configured Blanket Run role."}
           </p>
         </section>
 
@@ -356,6 +451,14 @@ function App() {
 
                     <h3>{centre.name}</h3>
                     <p className="muted">{centre.address}</p>
+                    {centre.phone && <p className="muted">Phone: {centre.phone}</p>}
+                    {centre.email && <p className="muted">Email: {centre.email}</p>}
+                    {centre.OpeningHours && (
+                      <p className="muted">Hours: {centre.OpeningHours}</p>
+                    )}
+                    <span className="status sample">
+                      Demonstration inventory
+                    </span>
 
                     <div className="stock-info">
                       <div>
@@ -367,162 +470,38 @@ function App() {
                         <span>Jackets</span>
                       </div>
                     </div>
+                    <a
+                      className="directions-link"
+                      href={`https://www.google.com/maps/dir/?api=1&destination=${centre.latitude},${centre.longitude}`}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Get directions
+                    </a>
                   </article>
                 ))}
               </div>
             )}
-
-            <section className="request-section">
-              <div>
-                <p className="eyebrow">REQUEST ASSISTANCE</p>
-                <h2>Need blankets or jackets?</h2>
-                <p className="muted">
-                  Submit your requirements so volunteers can arrange a delivery.
-                </p>
-              </div>
-
-              <form className="request-form" onSubmit={submitRequest}>
-                <label>Name or family description</label>
-                <input
-                  placeholder="E.g. Family of four"
-                  value={newRequest.person}
-                  onChange={(e) =>
-                    setNewRequest({
-                      ...newRequest,
-                      person: e.target.value,
-                    })
-                  }
-                />
-
-                <label>Location</label>
-                <input
-                  placeholder="Enter your area"
-                  value={newRequest.location}
-                  onChange={(e) =>
-                    setNewRequest({
-                      ...newRequest,
-                      location: e.target.value,
-                    })
-                  }
-                />
-
-                <label>What do you need?</label>
-                <input
-                  placeholder="E.g. 3 blankets and 2 jackets"
-                  value={newRequest.need}
-                  onChange={(e) =>
-                    setNewRequest({
-                      ...newRequest,
-                      need: e.target.value,
-                    })
-                  }
-                />
-
-                <button className="primary-btn" type="submit">
-                  Submit request
-                </button>
-              </form>
-            </section>
+            <RecipientDashboard
+              accessToken={auth.user.access_token}
+              profile={{
+                name:
+                  auth.user.profile.email?.split("@")[0] || "Recipient",
+              }}
+            />
           </>
         ) : user.role === "volunteer" ? (
-          <>
-            <p className="backend-notice">
-              Delivery claims are currently held in this browser session.
-              Backend conditional writes are still required to prevent
-              conflicting claims across users.
-            </p>
-            <section className="stats-grid">
-              <div className="stat-card">
-                <span>Available requests</span>
-                <strong>
-                  {requests.filter((r) => r.status === "Available").length}
-                </strong>
-              </div>
-
-              <div className="stat-card">
-                <span>My deliveries</span>
-                <strong>
-                  {requests.filter((r) => r.volunteerId === user.id).length}
-                </strong>
-              </div>
-
-              <div className="stat-card">
-                <span>Delivered</span>
-                <strong>
-                  {
-                    requests.filter(
-                      (r) =>
-                        r.volunteerId === user.id &&
-                        r.status === "Delivered"
-                    ).length
-                  }
-                </strong>
-              </div>
-            </section>
-
-            <section className="section-heading">
-              <div>
-                <h2>Delivery requests</h2>
-                <p>
-                  Claim an available request to take responsibility for it.
-                </p>
-              </div>
-            </section>
-
-            <div className="request-grid">
-              {requests.map((request) => (
-                <article className="request-card" key={request.id}>
-                  <div className="request-card-top">
-                    <span className="request-id">
-                      REQUEST #{request.id}
-                    </span>
-
-                    <span
-                      className={`status ${request.status.toLowerCase()}`}
-                    >
-                      {request.status}
-                    </span>
-                  </div>
-
-                  <h3>{request.person}</h3>
-                  <p className="muted">{request.location}</p>
-
-                  <div className="need-box">
-                    <span>Requirements</span>
-                    <strong>{request.need}</strong>
-                  </div>
-
-                  {request.status === "Available" ? (
-                    <button
-                      className="primary-btn"
-                      onClick={() => claimBundle(request.id)}
-                    >
-                      Claim delivery
-                    </button>
-                  ) : request.volunteerId === user.id &&
-                    request.status === "Claimed" ? (
-                    <button
-                      className="complete-btn"
-                      onClick={() => completeDelivery(request.id)}
-                    >
-                      Mark as delivered
-                    </button>
-                  ) : (
-                    <p className="claimed-message">
-                      {request.status === "Delivered"
-                        ? `Delivered by ${request.volunteer}`
-                        : `Claimed by ${request.volunteer}`}
-                    </p>
-                  )}
-                </article>
-              ))}
-            </div>
-          </>
+          <VolunteerDashboard accessToken={auth.user.access_token} />
+        ) : user.role === "collection-centre" ? (
+          <CollectionCentreDashboard accessToken={auth.user.access_token} />
         ) : (
-          <CollectionCentreDashboard
-            status={centreData.status}
-            centres={centreData.centres}
-          />
+          <section className="empty-state error-state" role="alert">
+            <h3>Role not configured</h3>
+            <p>
+              Your Cognito account does not include a recognized Recipient,
+              Volunteer, or Collection Centre role.
+            </p>
+          </section>
         )}
       </main>
 
